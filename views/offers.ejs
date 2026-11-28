@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en-IN">
+<head><%- include('partials/head') %></head>
+<body>
+<%- include('partials/header') %>
+<main id="main">
+  <section class="page-hero">
+    <div class="container">
+      <p class="eyebrow">Good food, better prices</p>
+      <h1>Special Offers</h1>
+      <p class="lead">Combos, discounts and seasonal treats. Mention the offer when you order.</p>
+    </div>
+  </section>
+  <section class="section">
+    <div class="container">
+      <% if (offers.length) { %>
+        <div class="offer-grid">
+          <% offers.forEach(offer => { %><%- include('partials/offer-card', { offer }) %><% }) %>
+        </div>
+      <% } else { %>
+        <div class="empty-state">
+          <p class="empty-emoji" aria-hidden="true">☕</p>
+          <h2>No offers running right now</h2>
+          <p>New offers are coming soon – follow us or check back later.</p>
+          <a class="btn" href="/menu">Browse the Menu</a>
+        </div>
+      <% } %>
+      <p class="fine-print">Offers cannot be combined unless stated. Terms and availability may vary.</p>
+    </div>
+  </section>
+</main>
+<%- include('partials/footer') %>
+</body>
+</html>

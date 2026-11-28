@@ -1,0 +1,11 @@
+<article class="offer-card">
+  <% if (offer.image_url) { %>
+    <img class="offer-img" src="<%= offer.image_url %>" alt="" loading="lazy" decoding="async" width="600" height="360">
+  <% } %>
+  <div class="offer-body">
+    <% if (offer.discount_label) { %><span class="offer-badge"><%= offer.discount_label %></span><% } %>
+    <h3><%= offer.title %></h3>
+    <% if (offer.description) { %><p><%= offer.description %></p><% } %>
+    <% if (offer.validity) { %><p class="offer-valid"><%= offer.validity %></p><% } %>
+  </div>
+</article>

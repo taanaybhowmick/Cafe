@@ -1,0 +1,23 @@
+<%
+  const pageTitle = title ? `${title} | ${settings.cafe_name}` : `${settings.cafe_name} – ${settings.tagline}`;
+  const pageDesc = (typeof description !== 'undefined' && description) || `${settings.cafe_name}: ${settings.tagline} Fresh coffee, all-day breakfast, burgers, mains, desserts and bakery. ${settings.address}`;
+  const img = (typeof ogImage !== 'undefined' && ogImage) ? (ogImage.startsWith('/') ? baseUrl + ogImage : ogImage) : baseUrl + '/static/img/logo.svg';
+%>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title><%= pageTitle %></title>
+<meta name="description" content="<%= pageDesc %>">
+<link rel="canonical" href="<%= canonical %>">
+<meta name="theme-color" content="#294536">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="<%= settings.cafe_name %>">
+<meta property="og:title" content="<%= pageTitle %>">
+<meta property="og:description" content="<%= pageDesc %>">
+<meta property="og:url" content="<%= canonical %>">
+<meta property="og:image" content="<%= img %>">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/css/site.css?v=<%= v %>">

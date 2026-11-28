@@ -1,0 +1,25 @@
+<article class="item-card<%= item.is_available ? '' : ' is-unavailable' %>"
+  data-name="<%= item.name.toLowerCase() %>" data-desc="<%= item.description.toLowerCase() %>"
+  data-veg="<%= item.is_veg ? 'veg' : 'nonveg' %>" data-popular="<%= item.is_popular ? '1' : '0' %>"
+  data-category="<%= item.category_slug %>">
+  <div class="item-media">
+    <% if (item.image_url) { %>
+      <img src="<%= item.image_url %>" alt="<%= item.name %>" loading="lazy" decoding="async" width="400" height="300">
+    <% } else { %>
+      <div class="item-noimg" aria-hidden="true">☕</div>
+    <% } %>
+    <% if (item.is_popular) { %><span class="ribbon">★ Popular</span><% } %>
+    <% if (!item.is_available) { %><span class="sold-out">Currently unavailable</span><% } %>
+  </div>
+  <div class="item-body">
+    <div class="item-head">
+      <span class="diet diet-<%= item.is_veg ? 'veg' : 'nonveg' %>" title="<%= item.is_veg ? 'Vegetarian' : 'Non-vegetarian' %>"><span class="sr-only"><%= item.is_veg ? 'Vegetarian' : 'Non-vegetarian' %></span></span>
+      <h3 class="item-name"><%= item.name %></h3>
+    </div>
+    <% if (item.description) { %><p class="item-desc"><%= item.description %></p><% } %>
+    <div class="item-foot">
+      <span class="price"><%= item.priceLabel %></span>
+      <span class="avail <%= item.is_available ? 'avail-yes' : 'avail-no' %>"><%= item.is_available ? 'Available' : 'Unavailable' %></span>
+    </div>
+  </div>
+</article>

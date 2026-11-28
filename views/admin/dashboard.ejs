@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="csrf-token" content="<%= csrf %>">
+  <title>Dashboard | <%= settings.cafe_name %></title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/static/css/admin.css?v=<%= v %>">
+</head>
+<body class="dash">
+  <header class="topbar">
+    <a class="topbar-brand" href="/admin"><img src="/static/img/logo.svg" alt="" width="32" height="32"><span><%= settings.cafe_name %></span><em>Owner</em></a>
+    <div class="topbar-actions">
+      <a class="btn btn-light btn-sm" href="/" target="_blank" rel="noopener">View website ↗</a>
+      <form method="post" action="/admin/logout"><button class="btn btn-light btn-sm" type="submit">Log out</button></form>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidenav" aria-label="Dashboard sections">
+      <a href="#items" data-tab="items">🍽️ <span>Menu Items</span></a>
+      <a href="#categories" data-tab="categories">🗂️ <span>Categories</span></a>
+      <a href="#offers" data-tab="offers">🏷️ <span>Offers</span></a>
+      <a href="#banners" data-tab="banners">🖼️ <span>Home Banners</span></a>
+      <a href="#info" data-tab="info">📍 <span>Cafe Info</span></a>
+      <a href="#hours" data-tab="hours">🕒 <span>Opening Hours</span></a>
+      <a href="#account" data-tab="account">🔒 <span>Account</span></a>
+    </nav>
+
+    <main class="content" id="content">
+      <!-- ============ MENU ITEMS ============ -->
+      <section class="panel" id="tab-items" hidden>
+        <div class="panel-head">
+          <div><h1>Menu Items</h1><p class="muted">Add dishes, change prices and mark items as available or sold out.</p></div>
+          <button class="btn" type="button" data-action="new-item">+ Add menu item</button>
+        </div>
+        <div class="stats" id="item-stats"></div>
+        <div class="toolbar">
+          <input type="search" id="item-search" placeholder="Search items…" aria-label="Search items">
+          <select id="item-cat-filter" aria-label="Filter by category"></select>
+          <select id="item-status-filter" aria-label="Filter by status">
+            <option value="active">On the menu</option>
+            <option value="unavailable">Unavailable only</option>
+            <option value="archived">Archived</option>
+            <option value="all">All items</option>
+          </select>
+        </div>
+        <div class="item-list" id="item-list"></div>
+      </section>
+
+      <!-- ============ CATEGORIES ============ -->
+      <section class="panel" id="tab-categories" hidden>
+        <div class="panel-head">
+          <div><h1>Categories</h1><p class="muted">Sections of your menu. Lower "order" numbers appear first.</p></div>
+          <button class="btn" type="button" data-action="new-category">+ Add category</button>
+        </div>
+        <div class="card-list" id="category-list"></div>
+      </section>
+
+      <!-- ============ OFFERS ============ -->
+      <section class="panel" id="tab-offers" hidden>
+        <div class="panel-head">
+          <div><h1>Special Offers</h1><p class="muted">Offers show on the website only while switched on and within their dates.</p></div>
+          <button class="btn" type="button" data-action="new-offer">+ Add offer</button>
+        </div>
+        <div class="card-grid" id="offer-list"></div>
+      </section>
+
+      <!-- ============ BANNERS ============ -->
+      <section class="panel" id="tab-banners" hidden>
+        <div class="panel-head">
+          <div><h1>Homepage Banners</h1><p class="muted">The first active banner is the big hero image. Others appear lower on the homepage.</p></div>
+          <button class="btn" type="button" data-action="new-banner">+ Add banner</button>
+        </div>
+        <div class="card-grid" id="banner-list"></div>
+      </section>
+
+      <!-- ============ CAFE INFO ============ -->
+      <section class="panel" id="tab-info" hidden>
+        <div class="panel-head"><div><h1>Cafe Information</h1><p class="muted">Shown on the homepage, Visit Us page and footer.</p></div></div>
+        <form class="form card" id="info-form" novalidate>
+          <fieldset>
+            <legend>Brand</legend>
+            <div class="grid-2">
+              <label class="field"><span>Cafe name *</span><input name="cafe_name" maxlength="60" required></label>
+              <label class="field"><span>Tagline</span><input name="tagline" maxlength="100"></label>
+            </div>
+            <label class="field"><span>Welcome heading</span><input name="welcome_title" maxlength="100"></label>
+            <label class="field"><span>Welcome message</span><textarea name="welcome_message" rows="4" maxlength="800"></textarea></label>
+          </fieldset>
+          <fieldset>
+            <legend>Contact</legend>
+            <label class="field"><span>Address *</span><textarea name="address" rows="2" maxlength="250" required></textarea></label>
+            <div class="grid-2">
+              <label class="field"><span>Phone number</span><input name="phone" type="tel" placeholder="+91 98765 43210"></label>
+              <label class="field"><span>WhatsApp number (with country code)</span><input name="whatsapp" type="tel" placeholder="919876543210"></label>
+              <label class="field"><span>Email</span><input name="email" type="email"></label>
+              <label class="field"><span>Google Maps location</span><input name="maps_query" placeholder="Cafe name, street, city" maxlength="250"><small>What you'd type into Google Maps to find the cafe.</small></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Social media (leave blank to hide)</legend>
+            <div class="grid-2">
+              <label class="field"><span>Instagram link</span><input name="instagram_url" type="url" placeholder="https://instagram.com/yourcafe"></label>
+              <label class="field"><span>Facebook link</span><input name="facebook_url" type="url" placeholder="https://facebook.com/yourcafe"></label>
+              <label class="field"><span>X (Twitter) link</span><input name="x_url" type="url" placeholder="https://x.com/yourcafe"></label>
+              <label class="field"><span>YouTube link</span><input name="youtube_url" type="url" placeholder="https://youtube.com/@yourcafe"></label>
+            </div>
+          </fieldset>
+          <div class="form-actions"><button class="btn" type="submit">Save cafe information</button></div>
+        </form>
+      </section>
+
+      <!-- ============ HOURS ============ -->
+      <section class="panel" id="tab-hours" hidden>
+        <div class="panel-head"><div><h1>Opening Hours</h1><p class="muted">Customers see these on the website, with an "Open now" indicator.</p></div></div>
+        <form class="form card" id="hours-form" novalidate>
+          <div class="hours-rows" id="hours-rows"></div>
+          <div class="form-actions">
+            <button class="btn btn-outline" type="button" id="copy-monday">Copy Monday to all days</button>
+            <button class="btn" type="submit">Save opening hours</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ============ ACCOUNT ============ -->
+      <section class="panel" id="tab-account" hidden>
+        <div class="panel-head"><div><h1>Account</h1><p class="muted">Signed in as <strong><%= email %></strong></p></div></div>
+        <form class="form card narrow" id="password-form" novalidate>
+          <h2>Change password</h2>
+          <label class="field"><span>Current password</span><input type="password" name="current_password" autocomplete="current-password" required></label>
+          <label class="field"><span>New password (at least 10 characters)</span><input type="password" name="new_password" autocomplete="new-password" minlength="10" required></label>
+          <label class="field"><span>Confirm new password</span><input type="password" name="confirm_password" autocomplete="new-password" required></label>
+          <div class="form-actions"><button class="btn" type="submit">Change password</button></div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- Shared modal used for item / category / offer / banner forms -->
+  <dialog class="modal" id="modal" aria-labelledby="modal-title">
+    <form class="form" id="modal-form" novalidate>
+      <header class="modal-head">
+        <h2 id="modal-title"></h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="modal-body" id="modal-body"></div>
+      <footer class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close>Cancel</button>
+        <button type="submit" class="btn" id="modal-submit">Save</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="/static/js/admin.js?v=<%= v %>" defer></script>
+</body>
+</html>

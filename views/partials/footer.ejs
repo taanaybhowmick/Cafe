@@ -1,0 +1,36 @@
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div>
+      <a class="brand brand-light" href="/">
+        <img src="/static/img/logo.svg" alt="" width="36" height="36">
+        <span class="brand-name"><%= settings.cafe_name %></span>
+      </a>
+      <p class="footer-tagline"><%= settings.tagline %></p>
+      <%- include('social', { settings }) %>
+    </div>
+    <div>
+      <h2 class="footer-title">Visit</h2>
+      <p><%= settings.address %></p>
+      <p><a href="<%= mapsLink %>" target="_blank" rel="noopener">Get directions →</a></p>
+    </div>
+    <div>
+      <h2 class="footer-title">Contact</h2>
+      <% if (settings.phone) { %><p><a href="<%= telLink %>"><%= settings.phone %></a></p><% } %>
+      <% if (whatsappLink) { %><p><a href="<%= whatsappLink %>" target="_blank" rel="noopener">Chat on WhatsApp</a></p><% } %>
+      <% if (settings.email) { %><p><a href="mailto:<%= settings.email %>"><%= settings.email %></a></p><% } %>
+    </div>
+    <div>
+      <h2 class="footer-title">Hours</h2>
+      <ul class="footer-hours">
+        <% hours.forEach(h => { %>
+          <li class="<%= h.isToday ? 'today' : '' %>"><span><%= h.dayName.slice(0, 3) %></span><span><%= h.label %></span></li>
+        <% }) %>
+      </ul>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <span>© <%= year %> <%= settings.cafe_name %>. All rights reserved.</span>
+    <nav aria-label="Footer"><a href="/menu">Menu</a> · <a href="/offers">Offers</a> · <a href="/contact">Visit Us</a></nav>
+  </div>
+</footer>
+<script src="/static/js/site.js?v=<%= v %>" defer></script>

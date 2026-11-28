@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <%- include('partials/head') %>
+  <%
+    const ld = {
+      '@context': 'https://schema.org',
+      '@type': 'CafeOrCoffeeShop',
+      name: settings.cafe_name,
+      slogan: settings.tagline,
+      url: baseUrl + '/',
+      telephone: settings.phone || undefined,
+      email: settings.email || undefined,
+      address: settings.address,
+      servesCuisine: ['Coffee', 'Cafe', 'Continental', 'Indian'],
+      priceRange: '₹₹',
+      hasMenu: baseUrl + '/menu',
+      openingHours: hours.filter(h => !h.is_closed).map(h => `${h.dayName.slice(0, 2)} ${h.open_time}-${h.close_time}`),
+    };
+  %>
+  <script type="application/ld+json"><%- JSON.stringify(ld).replace(/</g, '\\u003c') %></script>
+</head>
+<body>
+<%- include('partials/header') %>
+<main id="main">
+  <% const hero = banners[0]; const promos = banners.slice(1); %>
+  <section class="hero">
+    <% if (hero && hero.image_url) { %><img class="hero-bg" src="<%= hero.image_url %>" alt="" fetchpriority="high" decoding="async"><% } %>
+    <div class="hero-overlay"></div>
+    <div class="container hero-content">
+      <div class="hero-brand">
+        <img src="/static/img/logo.svg" alt="" width="56" height="56">
+        <span><%= settings.cafe_name %></span>
+      </div>
+      <h1><%= hero ? hero.title : settings.tagline %></h1>
+      <p class="hero-sub"><%= hero && hero.subtitle ? hero.subtitle : settings.tagline %></p>
+      <div class="hero-actions">
+        <a class="btn btn-large" href="<%= hero && hero.button_link ? hero.button_link : '/menu' %>"><%= hero && hero.button_text ? hero.button_text : 'View Menu' %></a>
+        <% if (!hero || hero.button_link !== '/menu') { %><a class="btn btn-large btn-ghost-light" href="/menu">View Menu</a><% } else { %><a class="btn btn-large btn-ghost-light" href="/contact">Find Us</a><% } %>
+      </div>
+      <p class="status-pill <%= status.open ? 'is-open' : 'is-closed' %>"><span class="dot"></span><%= status.text %></p>
+    </div>
+  </section>
+
+  <section class="section welcome">
+    <div class="container welcome-inner">
+      <p class="eyebrow"><%= settings.tagline %></p>
+      <h2 class="section-title"><%= settings.welcome_title %></h2>
+      <p class="lead"><%= settings.welcome_message %></p>
+      <a class="btn" href="/menu">View Menu</a>
+    </div>
+  </section>
+
+  <% if (popular.length) { %>
+  <section class="section section-alt">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Customer favourites</p>
+          <h2 class="section-title">Popular at The Daily Brew</h2>
+        </div>
+        <a class="link-arrow" href="/menu?popular=1">See all popular →</a>
+      </div>
+      <div class="item-grid">
+        <% popular.forEach(item => { %><%- include('partials/item-card', { item }) %><% }) %>
+      </div>
+    </div>
+  </section>
+  <% } %>
+
+  <% if (promos.length) { %>
+  <section class="section">
+    <div class="container promo-list">
+      <% promos.forEach(b => { %>
+        <a class="promo-banner" href="<%= b.button_link || '/menu' %>">
+          <% if (b.image_url) { %><img class="promo-bg" src="<%= b.image_url %>" alt="" loading="lazy" decoding="async"><% } %>
+          <div class="promo-text">
+            <h2><%= b.title %></h2>
+            <% if (b.subtitle) { %><p><%= b.subtitle %></p><% } %>
+            <% if (b.button_text) { %><span class="btn btn-caramel"><%= b.button_text %></span><% } %>
+          </div>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+  <% } %>
+
+  <% if (offers.length) { %>
+  <section class="section section-alt">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Save more</p>
+          <h2 class="section-title">Special Offers</h2>
+        </div>
+        <a class="link-arrow" href="/offers">All offers →</a>
+      </div>
+      <div class="offer-grid">
+        <% offers.slice(0, 3).forEach(offer => { %><%- include('partials/offer-card', { offer }) %><% }) %>
+      </div>
+    </div>
+  </section>
+  <% } %>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Come say hello</p>
+          <h2 class="section-title">Visit Us</h2>
+        </div>
+      </div>
+      <%- include('partials/info-block') %>
+    </div>
+  </section>
+</main>
+<%- include('partials/footer') %>
+</body>
+</html>

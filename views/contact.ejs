@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en-IN">
+<head><%- include('partials/head') %></head>
+<body>
+<%- include('partials/header') %>
+<main id="main">
+  <section class="page-hero">
+    <div class="container">
+      <p class="eyebrow">We'd love to see you</p>
+      <h1>Visit Us</h1>
+      <p class="lead">Drop in for a coffee, call ahead, or message us on WhatsApp.</p>
+    </div>
+  </section>
+  <section class="section">
+    <div class="container">
+      <%- include('partials/info-block') %>
+      <div class="map-wrap">
+        <iframe title="Map showing <%= settings.cafe_name %> location" src="<%= mapsEmbed %>" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+      </div>
+    </div>
+  </section>
+</main>
+<%- include('partials/footer') %>
+</body>
+</html>
