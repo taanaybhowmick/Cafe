@@ -20,7 +20,10 @@ router.use((req, res, next) => {
 // ---------------------------------------------------------------- Login pages
 router.get('/login', async (req, res) => {
   if (await auth.getSession(req)) return res.redirect('/admin');
-  res.render('admin/login', { error: null, email: '', settings: await data.getSettings() });
+  const ownerReady = await auth.ensureAdmin();
+  res.status(ownerReady ? 200 : 503).render('admin/login', {
+    error: ownerReady ? null : auth.OWNER_SETUP_MESSAGE, email: '', settings: await data.getSettings(),
+  });
 });
 
 router.post('/login', form, async (req, res) => {
@@ -30,6 +33,7 @@ router.post('/login', form, async (req, res) => {
   const settings = await data.getSettings();
   const fail = (msg, status = 401) => res.status(status).render('admin/login', { error: msg, email, settings });
 
+  if (!(await auth.ensureAdmin())) return fail(auth.OWNER_SETUP_MESSAGE, 503);
   if (!auth.loginAllowed(ip)) return fail('Too many failed attempts. Please wait 15 minutes and try again.', 429);
   if (!email || !password) return fail('Please enter your email and password.', 400);
 

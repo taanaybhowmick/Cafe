@@ -21,16 +21,23 @@ function verifyPassword(password, stored) {
 }
 
 // ---------- Owner account bootstrap ----------
+/**
+ * Makes sure an owner account exists, creating it from ADMIN_EMAIL / ADMIN_PASSWORD if needed.
+ * Returns false (instead of failing) when no account exists and those settings are missing,
+ * so the customer website keeps working while the owner finishes setup.
+ */
 async function ensureAdmin() {
   const { n } = await db.get('SELECT COUNT(*) AS n FROM admins');
-  if (Number(n) > 0) return;
+  if (Number(n) > 0) return true;
   const email = process.env.ADMIN_EMAIL;
   const password = process.env.ADMIN_PASSWORD;
   if (!email || !password) {
-    throw new Error('No owner account exists. Set the ADMIN_EMAIL and ADMIN_PASSWORD environment variables (in .env locally, or in Vercel > Settings > Environment Variables) and restart.');
+    console.warn('No owner account yet: set ADMIN_EMAIL and ADMIN_PASSWORD (in .env locally, or in Vercel > Settings > Environment Variables, then redeploy).');
+    return false;
   }
   await db.run('INSERT OR IGNORE INTO admins (email, password_hash) VALUES (?, ?)', email, hashPassword(password));
   console.log(`Owner account created for ${email}`);
+  return true;
 }
 
 // ---------- Sessions ----------
@@ -118,7 +125,11 @@ function clearLoginAttempts(ip) {
   attempts.delete(ip);
 }
 
+const OWNER_SETUP_MESSAGE =
+  'The owner login is not set up yet. Add ADMIN_EMAIL and ADMIN_PASSWORD under Vercel > Project > Settings > Environment Variables (or in .env when running locally), then redeploy / restart.';
+
 module.exports = {
+  OWNER_SETUP_MESSAGE,
   hashPassword,
   verifyPassword,
   ensureAdmin,

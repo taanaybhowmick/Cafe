@@ -69,12 +69,13 @@ app.locals.year = new Date().getFullYear();
 app.locals.v = (process.env.VERCEL_GIT_COMMIT_SHA || Date.now().toString(36)).slice(0, 8);
 app.locals.storage = storage;
 
-// Make sure tables, sample data and the owner account exist before handling requests.
+// Make sure tables and sample data exist before handling requests. (The owner account is
+// checked separately, so a missing ADMIN_EMAIL/ADMIN_PASSWORD never takes the public site down.)
 let setup = null;
 app.use(async (req, res, next) => {
   if (!setup) {
     setup = ready()
-      .then(() => ensureAdmin())
+      .then(() => ensureAdmin().catch((err) => console.error(err)))
       .catch((err) => { setup = null; throw err; });
   }
   await setup;
@@ -93,7 +94,7 @@ app.use(async (req, res) => {
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(err.status || 500).type('text/plain').send(
-    /ADMIN_EMAIL|TURSO|database/i.test(err.message || '')
+    /TURSO|database/i.test(err.message || '')
       ? `Setup problem: ${err.message}`
       : 'Sorry, something went wrong. Please try again shortly.'
   );
