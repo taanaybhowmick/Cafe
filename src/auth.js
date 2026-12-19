@@ -21,27 +21,27 @@ function verifyPassword(password, stored) {
 }
 
 // ---------- Owner account bootstrap ----------
-function ensureAdmin() {
-  const count = db.prepare('SELECT COUNT(*) AS n FROM admins').get().n;
-  if (count > 0) return;
+async function ensureAdmin() {
+  const { n } = await db.get('SELECT COUNT(*) AS n FROM admins');
+  if (Number(n) > 0) return;
   const email = process.env.ADMIN_EMAIL;
   const password = process.env.ADMIN_PASSWORD;
   if (!email || !password) {
-    throw new Error('No owner account exists. Set ADMIN_EMAIL and ADMIN_PASSWORD in .env and restart.');
+    throw new Error('No owner account exists. Set the ADMIN_EMAIL and ADMIN_PASSWORD environment variables (in .env locally, or in Vercel > Settings > Environment Variables) and restart.');
   }
-  db.prepare('INSERT INTO admins (email, password_hash) VALUES (?, ?)').run(email, hashPassword(password));
+  await db.run('INSERT OR IGNORE INTO admins (email, password_hash) VALUES (?, ?)', email, hashPassword(password));
   console.log(`Owner account created for ${email}`);
 }
 
 // ---------- Sessions ----------
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-function createSession(adminId) {
+async function createSession(adminId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const csrf = crypto.randomBytes(24).toString('base64url');
-  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
-  db.prepare('INSERT INTO sessions (token_hash, admin_id, csrf_token, expires_at) VALUES (?, ?, ?, ?)')
-    .run(sha256(token), adminId, csrf, Date.now() + SESSION_TTL_MS);
+  await db.run('DELETE FROM sessions WHERE expires_at < ?', Date.now());
+  await db.run('INSERT INTO sessions (token_hash, admin_id, csrf_token, expires_at) VALUES (?, ?, ?, ?)',
+    sha256(token), adminId, csrf, Date.now() + SESSION_TTL_MS);
   return token;
 }
 
@@ -54,12 +54,12 @@ function parseCookies(header = '') {
   return out;
 }
 
-function getSession(req) {
+async function getSession(req) {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (!token) return null;
-  const row = db.prepare(`SELECT s.token_hash, s.csrf_token, s.expires_at, a.id AS admin_id, a.email
-    FROM sessions s JOIN admins a ON a.id = s.admin_id WHERE s.token_hash = ?`).get(sha256(token));
-  if (!row || row.expires_at < Date.now()) return null;
+  const row = await db.get(`SELECT s.token_hash, s.csrf_token, s.expires_at, a.id AS admin_id, a.email
+    FROM sessions s JOIN admins a ON a.id = s.admin_id WHERE s.token_hash = ?`, sha256(token));
+  if (!row || Number(row.expires_at) < Date.now()) return null;
   return row;
 }
 
@@ -73,24 +73,24 @@ function setSessionCookie(res, token, secure) {
   });
 }
 
-function destroySession(req, res) {
-  const s = getSession(req);
-  if (s) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(s.token_hash);
+async function destroySession(req, res) {
+  const s = await getSession(req);
+  if (s) await db.run('DELETE FROM sessions WHERE token_hash = ?', s.token_hash);
   res.clearCookie(COOKIE, { path: '/' });
 }
 
 // ---------- Middleware ----------
 /** For dashboard pages: redirect to login when not signed in. */
-function requireOwnerPage(req, res, next) {
-  const s = getSession(req);
+async function requireOwnerPage(req, res, next) {
+  const s = await getSession(req);
   if (!s) return res.redirect('/admin/login');
   req.owner = s;
   next();
 }
 
 /** For admin API: 401 when not signed in, CSRF check on writes. */
-function requireOwnerApi(req, res, next) {
-  const s = getSession(req);
+async function requireOwnerApi(req, res, next) {
+  const s = await getSession(req);
   if (!s) return res.status(401).json({ error: 'Your session has expired. Please log in again.' });
   if (req.method !== 'GET' && req.get('x-csrf-token') !== s.csrf_token) {
     return res.status(403).json({ error: 'Security check failed. Please refresh the page and try again.' });

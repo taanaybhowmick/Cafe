@@ -176,3 +176,4 @@ img { max-width: 100%; }
 .mt-6 { margin-top: 6px; }
 .small { font-size: 13px; }
 .check-inline { margin: 0 0 0 8px; }
+.setup-warning { background: #fbefdc; color: #6b4a12; border-bottom: 1px solid #ecd3a8; padding: 10px 16px; font-size: 14px; }

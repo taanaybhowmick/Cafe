@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { db, tx } = require('../db');
+const { db } = require('../db');
 const auth = require('../auth');
 const data = require('../data');
 const { makeValidator, ValidationError, slugify } = require('../validate');
@@ -18,42 +18,42 @@ router.use((req, res, next) => {
 });
 
 // ---------------------------------------------------------------- Login pages
-router.get('/login', (req, res) => {
-  if (auth.getSession(req)) return res.redirect('/admin');
-  res.render('admin/login', { error: null, email: '', settings: data.getSettings() });
+router.get('/login', async (req, res) => {
+  if (await auth.getSession(req)) return res.redirect('/admin');
+  res.render('admin/login', { error: null, email: '', settings: await data.getSettings() });
 });
 
-router.post('/login', form, (req, res) => {
+router.post('/login', form, async (req, res) => {
   const ip = req.ip;
   const email = String(req.body.email || '').trim();
   const password = String(req.body.password || '');
-  const settings = data.getSettings();
+  const settings = await data.getSettings();
   const fail = (msg, status = 401) => res.status(status).render('admin/login', { error: msg, email, settings });
 
   if (!auth.loginAllowed(ip)) return fail('Too many failed attempts. Please wait 15 minutes and try again.', 429);
   if (!email || !password) return fail('Please enter your email and password.', 400);
 
-  const admin = db.prepare('SELECT * FROM admins WHERE email = ?').get(email);
+  const admin = await db.get('SELECT * FROM admins WHERE email = ?', email);
   if (!admin || !auth.verifyPassword(password, admin.password_hash)) {
     auth.recordFailedLogin(ip);
     return fail('Incorrect email or password.');
   }
   auth.clearLoginAttempts(ip);
-  auth.setSessionCookie(res, auth.createSession(admin.id), req.secure);
+  auth.setSessionCookie(res, await auth.createSession(admin.id), req.secure);
   res.redirect('/admin');
 });
 
-router.post('/logout', form, (req, res) => {
-  auth.destroySession(req, res);
+router.post('/logout', form, async (req, res) => {
+  await auth.destroySession(req, res);
   res.redirect('/admin/login');
 });
 
 // ---------------------------------------------------------------- Dashboard shell
-router.get('/', auth.requireOwnerPage, (req, res) => {
+router.get('/', auth.requireOwnerPage, async (req, res) => {
   res.render('admin/dashboard', {
     csrf: req.owner.csrf_token,
     email: req.owner.email,
-    settings: data.getSettings(),
+    settings: await data.getSettings(),
   });
 });
 
@@ -68,23 +68,23 @@ const idParam = (req) => {
   return id;
 };
 
-function listAll() {
+async function listAll() {
   return {
-    categories: db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM menu_items i WHERE i.category_id = c.id) AS item_count
-      FROM categories c ORDER BY sort_order, name`).all(),
-    items: db.prepare('SELECT * FROM menu_items ORDER BY sort_order, name').all().map(data.decorateItem),
-    offers: db.prepare('SELECT * FROM offers ORDER BY sort_order, id').all().map(data.decorateOffer),
-    banners: db.prepare('SELECT * FROM banners ORDER BY sort_order, id').all(),
-    settings: data.getSettings(),
-    hours: data.getHours(),
+    categories: await db.all(`SELECT c.*, (SELECT COUNT(*) FROM menu_items i WHERE i.category_id = c.id) AS item_count
+      FROM categories c ORDER BY sort_order, name`),
+    items: (await db.all('SELECT * FROM menu_items ORDER BY sort_order, name')).map(data.decorateItem),
+    offers: (await db.all('SELECT * FROM offers ORDER BY sort_order, id')).map(data.decorateOffer),
+    banners: await db.all('SELECT * FROM banners ORDER BY sort_order, id'),
+    settings: await data.getSettings(),
+    hours: await data.getHours(),
     today: data.cafeNow().date,
   };
 }
 
-api.get('/bootstrap', (req, res) => res.json(listAll()));
+api.get('/bootstrap', async (req, res) => res.json(await listAll()));
 
 // ----- Menu items
-function validateItem(body) {
+async function validateItem(body) {
   const v = makeValidator(body)
     .text('name', 'Item name', { required: true, max: 80, min: 2 })
     .text('description', 'Description', { max: 300 })
@@ -93,17 +93,17 @@ function validateItem(body) {
     .bool('is_veg').bool('is_available').bool('is_popular')
     .int('sort_order', 'Display order', { max: 9999 })
     .image('image_url', 'Image link');
-  const cat = db.prepare('SELECT id FROM categories WHERE id = ?').get(v.values.category_id);
+  const cat = await db.get('SELECT id FROM categories WHERE id = ?', v.values.category_id);
   v.check(!!cat, 'category_id', 'Please choose a category.');
   return v.done();
 }
 
 api.post('/items', acceptImage, async (req, res) => {
-  const vals = validateItem(req.body);
+  const vals = await validateItem(req.body);
   const uploaded = await saveImage(req.file);
-  const r = db.prepare(`INSERT INTO menu_items
+  const r = await db.run(`INSERT INTO menu_items
     (category_id, name, description, price_paise, image_url, is_veg, is_available, is_popular, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, 
     vals.category_id, vals.name, vals.description, vals.price, uploaded || vals.image_url,
     vals.is_veg, vals.is_available, vals.is_popular, vals.sort_order
   );
@@ -112,24 +112,24 @@ api.post('/items', acceptImage, async (req, res) => {
 
 api.put('/items/:id', acceptImage, async (req, res) => {
   const id = idParam(req);
-  const existing = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(id);
+  const existing = await db.get('SELECT * FROM menu_items WHERE id = ?', id);
   if (!existing) throw notFound('Menu item');
-  const vals = validateItem(req.body);
+  const vals = await validateItem(req.body);
   const uploaded = await saveImage(req.file);
   const image = uploaded || vals.image_url;
-  db.prepare(`UPDATE menu_items SET category_id = ?, name = ?, description = ?, price_paise = ?, image_url = ?,
-      is_veg = ?, is_available = ?, is_popular = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ?`).run(
+  await db.run(`UPDATE menu_items SET category_id = ?, name = ?, description = ?, price_paise = ?, image_url = ?,
+      is_veg = ?, is_available = ?, is_popular = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ?`, 
     vals.category_id, vals.name, vals.description, vals.price, image,
     vals.is_veg, vals.is_available, vals.is_popular, vals.sort_order, id
   );
-  if (existing.image_url !== image) removeImage(existing.image_url);
+  if (existing.image_url !== image) await removeImage(existing.image_url);
   res.json({ message: `"${vals.name}" was updated.` });
 });
 
 /** Quick toggles from the item list: availability, popular, archive, price. */
-api.patch('/items/:id', json, (req, res) => {
+api.patch('/items/:id', json, async (req, res) => {
   const id = idParam(req);
-  const existing = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(id);
+  const existing = await db.get('SELECT * FROM menu_items WHERE id = ?', id);
   if (!existing) throw notFound('Menu item');
   const body = req.body || {};
   const sets = [];
@@ -142,8 +142,8 @@ api.patch('/items/:id', json, (req, res) => {
     sets.push('price_paise = ?'); params.push(price);
   }
   if (!sets.length) throw new ValidationError({ _: 'Nothing to update.' });
-  db.prepare(`UPDATE menu_items SET ${sets.join(', ')}, updated_at = datetime('now') WHERE id = ?`).run(...params, id);
-  const item = data.decorateItem(db.prepare('SELECT * FROM menu_items WHERE id = ?').get(id));
+  await db.run(`UPDATE menu_items SET ${sets.join(', ')}, updated_at = datetime('now') WHERE id = ?`, ...params, id);
+  const item = data.decorateItem(await db.get('SELECT * FROM menu_items WHERE id = ?', id));
   let message = `"${item.name}" was updated.`;
   if ('is_archived' in body) message = item.is_archived ? `"${item.name}" was archived and hidden from the menu.` : `"${item.name}" was restored to the menu.`;
   else if ('is_available' in body) message = `"${item.name}" is now ${item.is_available ? 'available' : 'marked unavailable'}.`;
@@ -151,54 +151,52 @@ api.patch('/items/:id', json, (req, res) => {
   res.json({ message, item });
 });
 
-api.delete('/items/:id', (req, res) => {
+api.delete('/items/:id', async (req, res) => {
   const id = idParam(req);
-  const existing = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(id);
+  const existing = await db.get('SELECT * FROM menu_items WHERE id = ?', id);
   if (!existing) throw notFound('Menu item');
-  db.prepare('DELETE FROM menu_items WHERE id = ?').run(id);
-  removeImage(existing.image_url);
+  await db.run('DELETE FROM menu_items WHERE id = ?', id);
+  await removeImage(existing.image_url);
   res.json({ message: `"${existing.name}" was permanently deleted.` });
 });
 
 // ----- Categories
-function validateCategory(body, id = 0) {
+async function validateCategory(body, id = 0) {
   const vals = makeValidator(body)
     .text('name', 'Category name', { required: true, max: 50, min: 2 })
     .int('sort_order', 'Display order', { max: 9999 })
     .bool('is_active')
     .done();
   vals.slug = slugify(vals.name);
-  const clash = db.prepare('SELECT id FROM categories WHERE (name = ? COLLATE NOCASE OR slug = ?) AND id != ?').get(vals.name, vals.slug, id);
+  const clash = await db.get('SELECT id FROM categories WHERE (name = ? COLLATE NOCASE OR slug = ?) AND id != ?', vals.name, vals.slug, id);
   if (clash) throw new ValidationError({ name: 'A category with this name already exists.' });
   if (!vals.slug) throw new ValidationError({ name: 'Category name must contain letters or numbers.' });
   return vals;
 }
 
-api.post('/categories', json, (req, res) => {
-  const vals = validateCategory(req.body);
-  db.prepare('INSERT INTO categories (name, slug, sort_order, is_active) VALUES (?, ?, ?, ?)')
-    .run(vals.name, vals.slug, vals.sort_order, vals.is_active);
+api.post('/categories', json, async (req, res) => {
+  const vals = await validateCategory(req.body);
+  await db.run('INSERT INTO categories (name, slug, sort_order, is_active) VALUES (?, ?, ?, ?)', vals.name, vals.slug, vals.sort_order, vals.is_active);
   res.status(201).json({ message: `Category "${vals.name}" was created.` });
 });
 
-api.put('/categories/:id', json, (req, res) => {
+api.put('/categories/:id', json, async (req, res) => {
   const id = idParam(req);
-  if (!db.prepare('SELECT id FROM categories WHERE id = ?').get(id)) throw notFound('Category');
-  const vals = validateCategory(req.body, id);
-  db.prepare('UPDATE categories SET name = ?, slug = ?, sort_order = ?, is_active = ? WHERE id = ?')
-    .run(vals.name, vals.slug, vals.sort_order, vals.is_active, id);
+  if (!await db.get('SELECT id FROM categories WHERE id = ?', id)) throw notFound('Category');
+  const vals = await validateCategory(req.body, id);
+  await db.run('UPDATE categories SET name = ?, slug = ?, sort_order = ?, is_active = ? WHERE id = ?', vals.name, vals.slug, vals.sort_order, vals.is_active, id);
   res.json({ message: `Category "${vals.name}" was updated.` });
 });
 
-api.delete('/categories/:id', (req, res) => {
+api.delete('/categories/:id', async (req, res) => {
   const id = idParam(req);
-  const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+  const cat = await db.get('SELECT * FROM categories WHERE id = ?', id);
   if (!cat) throw notFound('Category');
-  const n = db.prepare('SELECT COUNT(*) AS n FROM menu_items WHERE category_id = ?').get(id).n;
+  const n = Number((await db.get('SELECT COUNT(*) AS n FROM menu_items WHERE category_id = ?', id)).n);
   if (n > 0) {
     throw new ValidationError({ _: `"${cat.name}" still has ${n} item(s). Move or delete them first, or hide the category instead.` });
   }
-  db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  await db.run('DELETE FROM categories WHERE id = ?', id);
   res.json({ message: `Category "${cat.name}" was deleted.` });
 });
 
@@ -221,8 +219,8 @@ function validateOffer(body) {
 api.post('/offers', acceptImage, async (req, res) => {
   const vals = validateOffer(req.body);
   const uploaded = await saveImage(req.file, { maxWidth: 1200, maxHeight: 900 });
-  db.prepare(`INSERT INTO offers (title, description, discount_label, image_url, valid_from, valid_until, is_active, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
+  await db.run(`INSERT INTO offers (title, description, discount_label, image_url, valid_from, valid_until, is_active, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, 
     vals.title, vals.description, vals.discount_label, uploaded || vals.image_url,
     vals.valid_from, vals.valid_until, vals.is_active, vals.sort_order
   );
@@ -231,26 +229,26 @@ api.post('/offers', acceptImage, async (req, res) => {
 
 api.put('/offers/:id', acceptImage, async (req, res) => {
   const id = idParam(req);
-  const existing = db.prepare('SELECT * FROM offers WHERE id = ?').get(id);
+  const existing = await db.get('SELECT * FROM offers WHERE id = ?', id);
   if (!existing) throw notFound('Offer');
   const vals = validateOffer(req.body);
   const uploaded = await saveImage(req.file, { maxWidth: 1200, maxHeight: 900 });
   const image = uploaded || vals.image_url;
-  db.prepare(`UPDATE offers SET title = ?, description = ?, discount_label = ?, image_url = ?, valid_from = ?,
-      valid_until = ?, is_active = ?, sort_order = ? WHERE id = ?`).run(
+  await db.run(`UPDATE offers SET title = ?, description = ?, discount_label = ?, image_url = ?, valid_from = ?,
+      valid_until = ?, is_active = ?, sort_order = ? WHERE id = ?`, 
     vals.title, vals.description, vals.discount_label, image, vals.valid_from, vals.valid_until,
     vals.is_active, vals.sort_order, id
   );
-  if (existing.image_url !== image) removeImage(existing.image_url);
+  if (existing.image_url !== image) await removeImage(existing.image_url);
   res.json({ message: `Offer "${vals.title}" was updated.` });
 });
 
-api.delete('/offers/:id', (req, res) => {
+api.delete('/offers/:id', async (req, res) => {
   const id = idParam(req);
-  const existing = db.prepare('SELECT * FROM offers WHERE id = ?').get(id);
+  const existing = await db.get('SELECT * FROM offers WHERE id = ?', id);
   if (!existing) throw notFound('Offer');
-  db.prepare('DELETE FROM offers WHERE id = ?').run(id);
-  removeImage(existing.image_url);
+  await db.run('DELETE FROM offers WHERE id = ?', id);
+  await removeImage(existing.image_url);
   res.json({ message: `Offer "${existing.title}" was removed.` });
 });
 
@@ -271,8 +269,8 @@ const BANNER_SIZE = { maxWidth: 1920, maxHeight: 1080 };
 api.post('/banners', acceptImage, async (req, res) => {
   const vals = validateBanner(req.body);
   const uploaded = await saveImage(req.file, BANNER_SIZE);
-  db.prepare(`INSERT INTO banners (title, subtitle, image_url, button_text, button_link, is_active, sort_order)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+  await db.run(`INSERT INTO banners (title, subtitle, image_url, button_text, button_link, is_active, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`, 
     vals.title, vals.subtitle, uploaded || vals.image_url, vals.button_text, vals.button_link, vals.is_active, vals.sort_order
   );
   res.status(201).json({ message: `Banner "${vals.title}" was created.` });
@@ -280,30 +278,30 @@ api.post('/banners', acceptImage, async (req, res) => {
 
 api.put('/banners/:id', acceptImage, async (req, res) => {
   const id = idParam(req);
-  const existing = db.prepare('SELECT * FROM banners WHERE id = ?').get(id);
+  const existing = await db.get('SELECT * FROM banners WHERE id = ?', id);
   if (!existing) throw notFound('Banner');
   const vals = validateBanner(req.body);
   const uploaded = await saveImage(req.file, BANNER_SIZE);
   const image = uploaded || vals.image_url;
-  db.prepare(`UPDATE banners SET title = ?, subtitle = ?, image_url = ?, button_text = ?, button_link = ?,
-      is_active = ?, sort_order = ? WHERE id = ?`).run(
+  await db.run(`UPDATE banners SET title = ?, subtitle = ?, image_url = ?, button_text = ?, button_link = ?,
+      is_active = ?, sort_order = ? WHERE id = ?`, 
     vals.title, vals.subtitle, image, vals.button_text, vals.button_link, vals.is_active, vals.sort_order, id
   );
-  if (existing.image_url !== image) removeImage(existing.image_url);
+  if (existing.image_url !== image) await removeImage(existing.image_url);
   res.json({ message: `Banner "${vals.title}" was updated.` });
 });
 
-api.delete('/banners/:id', (req, res) => {
+api.delete('/banners/:id', async (req, res) => {
   const id = idParam(req);
-  const existing = db.prepare('SELECT * FROM banners WHERE id = ?').get(id);
+  const existing = await db.get('SELECT * FROM banners WHERE id = ?', id);
   if (!existing) throw notFound('Banner');
-  db.prepare('DELETE FROM banners WHERE id = ?').run(id);
-  removeImage(existing.image_url);
+  await db.run('DELETE FROM banners WHERE id = ?', id);
+  await removeImage(existing.image_url);
   res.json({ message: `Banner "${existing.title}" was deleted.` });
 });
 
 // ----- Cafe information
-api.put('/settings', json, (req, res) => {
+api.put('/settings', json, async (req, res) => {
   const vals = makeValidator(req.body)
     .text('cafe_name', 'Cafe name', { required: true, max: 60 })
     .text('tagline', 'Tagline', { max: 100 })
@@ -323,13 +321,13 @@ api.put('/settings', json, (req, res) => {
   if (vals.whatsapp && (vals.whatsapp.length < 10 || vals.whatsapp.length > 15)) {
     throw new ValidationError({ whatsapp: 'WhatsApp number must include country code, e.g. 919876543210.' });
   }
-  const up = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
-  tx(() => { for (const [k, v] of Object.entries(vals)) up.run(k, v); });
+  const up = 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value';
+  await db.batch(Object.entries(vals).map(([k, v]) => [up, [k, v]]));
   res.json({ message: 'Cafe information saved.' });
 });
 
 // ----- Opening hours
-api.put('/hours', json, (req, res) => {
+api.put('/hours', json, async (req, res) => {
   const rows = Array.isArray(req.body) ? req.body : [];
   if (rows.length !== 7) throw new ValidationError({ _: 'Please provide hours for all 7 days.' });
   const clean = rows.map((r, i) => {
@@ -339,24 +337,24 @@ api.put('/hours', json, (req, res) => {
     const vals = v.done();
     return { day: i, is_closed: vals.is_closed, open_time: vals.open_time || '09:00', close_time: vals.close_time || '21:00' };
   });
-  const up = db.prepare('UPDATE opening_hours SET open_time = ?, close_time = ?, is_closed = ? WHERE day = ?');
-  tx(() => clean.forEach((r) => up.run(r.open_time, r.close_time, r.is_closed, r.day)));
+  const up = 'UPDATE opening_hours SET open_time = ?, close_time = ?, is_closed = ? WHERE day = ?';
+  await db.batch(clean.map((r) => [up, [r.open_time, r.close_time, r.is_closed, r.day]]));
   res.json({ message: 'Opening hours saved.' });
 });
 
 // ----- Account
-api.put('/account/password', json, (req, res) => {
+api.put('/account/password', json, async (req, res) => {
   const vals = makeValidator(req.body)
     .text('current_password', 'Current password', { required: true, max: 200 })
     .text('new_password', 'New password', { required: true, min: 10, max: 200 })
     .done();
-  const admin = db.prepare('SELECT * FROM admins WHERE id = ?').get(req.owner.admin_id);
+  const admin = await db.get('SELECT * FROM admins WHERE id = ?', req.owner.admin_id);
   if (!auth.verifyPassword(vals.current_password, admin.password_hash)) {
     throw new ValidationError({ current_password: 'Current password is incorrect.' });
   }
-  db.prepare('UPDATE admins SET password_hash = ? WHERE id = ?').run(auth.hashPassword(vals.new_password), admin.id);
+  await db.run('UPDATE admins SET password_hash = ? WHERE id = ?', auth.hashPassword(vals.new_password), admin.id);
   // Sign out other devices.
-  db.prepare('DELETE FROM sessions WHERE admin_id = ? AND token_hash != ?').run(admin.id, req.owner.token_hash);
+  await db.run('DELETE FROM sessions WHERE admin_id = ? AND token_hash != ?', admin.id, req.owner.token_hash);
   res.json({ message: 'Password changed. Other devices have been signed out.' });
 });
 

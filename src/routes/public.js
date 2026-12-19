@@ -5,10 +5,10 @@ const data = require('../data');
 const router = express.Router();
 
 /** Values every customer page needs (header, footer, SEO). */
-function common(req, extra = {}) {
-  const settings = data.getSettings();
-  const hours = data.getHours();
+async function common(req, extra = {}) {
+  const [settings, hours] = await Promise.all([data.getSettings(), data.getHours()]);
   const base = `${req.protocol}://${req.get('host')}`;
+  const place = encodeURIComponent(settings.maps_query || settings.address || '');
   return {
     settings,
     hours,
@@ -16,8 +16,8 @@ function common(req, extra = {}) {
     canonical: base + req.path,
     baseUrl: base,
     path: req.path,
-    mapsLink: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(settings.maps_query || settings.address)}`,
-    mapsEmbed: `https://www.google.com/maps?q=${encodeURIComponent(settings.maps_query || settings.address)}&output=embed`,
+    mapsLink: `https://www.google.com/maps/search/?api=1&query=${place}`,
+    mapsEmbed: `https://www.google.com/maps?q=${place}&output=embed`,
     whatsappLink: settings.whatsapp
       ? `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(`Hi ${settings.cafe_name}!`)}`
       : '',
@@ -26,23 +26,31 @@ function common(req, extra = {}) {
   };
 }
 
-router.get('/', (req, res) => {
-  const banners = data.getActiveBanners();
-  res.render('home', common(req, {
+// Customer pages always show the latest menu, so don't let CDNs/browsers cache the HTML for long.
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  next();
+});
+
+router.get('/', async (req, res) => {
+  const [banners, popular, offers] = await Promise.all([
+    data.getActiveBanners(), data.getPopularItems(8), data.getCurrentOffers(),
+  ]);
+  res.render('home', await common(req, {
     page: 'home',
     title: null,
     banners,
-    popular: data.getPopularItems(8),
-    offers: data.getCurrentOffers(),
+    popular,
+    offers,
     ogImage: banners[0]?.image_url,
   }));
 });
 
-router.get('/menu', (req, res) => {
-  const menu = data.getPublicMenu();
+router.get('/menu', async (req, res) => {
+  const menu = await data.getPublicMenu();
   const wanted = String(req.query.category || '');
   const selected = menu.some((c) => c.slug === wanted) ? wanted : 'all';
-  res.render('menu', common(req, {
+  res.render('menu', await common(req, {
     page: 'menu',
     title: 'Menu',
     description: 'Explore the full menu at The Daily Brew – coffee, tea, breakfast, burgers, mains, desserts and fresh bakes, with prices in ₹.',
@@ -52,17 +60,17 @@ router.get('/menu', (req, res) => {
   }));
 });
 
-router.get('/offers', (req, res) => {
-  res.render('offers', common(req, {
+router.get('/offers', async (req, res) => {
+  res.render('offers', await common(req, {
     page: 'offers',
     title: 'Special Offers',
     description: 'Current combos, discounts and special offers at The Daily Brew.',
-    offers: data.getCurrentOffers(),
+    offers: await data.getCurrentOffers(),
   }));
 });
 
-router.get('/contact', (req, res) => {
-  res.render('contact', common(req, {
+router.get('/contact', async (req, res) => {
+  res.render('contact', await common(req, {
     page: 'contact',
     title: 'Visit Us',
     description: 'Address, opening hours, phone, WhatsApp and directions to The Daily Brew.',

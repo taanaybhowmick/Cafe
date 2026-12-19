@@ -10,8 +10,8 @@ const inrPaise = new Intl.NumberFormat('en-IN', { style: 'currency', currency: '
 // ₹180 for whole rupees, ₹249.50 otherwise.
 const formatPrice = (paise) => (paise % 100 === 0 ? inrWhole : inrPaise).format(paise / 100);
 
-function getSettings() {
-  const rows = db.prepare('SELECT key, value FROM settings').all();
+async function getSettings() {
+  const rows = await db.all('SELECT key, value FROM settings');
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
 }
 
@@ -37,8 +37,8 @@ function to12h(t) {
   return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
 }
 
-function getHours() {
-  const rows = db.prepare('SELECT * FROM opening_hours ORDER BY day').all();
+async function getHours() {
+  const rows = await db.all('SELECT * FROM opening_hours ORDER BY day');
   const now = cafeNow();
   return rows.map((r) => ({
     ...r,
@@ -49,7 +49,7 @@ function getHours() {
   }));
 }
 
-function openStatus(hours = getHours()) {
+function openStatus(hours) {
   const now = cafeNow();
   const today = hours.find((h) => h.day === now.day);
   if (!today || today.is_closed) return { open: false, text: 'Closed today' };
@@ -75,20 +75,20 @@ function decorateItem(i) {
 }
 
 /** Active categories with their visible (non-archived) items. */
-function getPublicMenu() {
-  const cats = db.prepare('SELECT * FROM categories WHERE is_active = 1 ORDER BY sort_order, name').all();
-  const items = db.prepare(`SELECT i.*, c.slug AS category_slug, c.name AS category_name
+async function getPublicMenu() {
+  const cats = await db.all('SELECT * FROM categories WHERE is_active = 1 ORDER BY sort_order, name');
+  const items = (await db.all(`SELECT i.*, c.slug AS category_slug, c.name AS category_name
     FROM menu_items i JOIN categories c ON c.id = i.category_id
     WHERE i.is_archived = 0 AND c.is_active = 1
-    ORDER BY i.sort_order, i.name`).all().map(decorateItem);
+    ORDER BY i.sort_order, i.name`)).map(decorateItem);
   return cats.map((c) => ({ ...c, items: items.filter((i) => i.category_id === c.id) }));
 }
 
-function getPopularItems(limit = 8) {
-  return db.prepare(`SELECT i.*, c.slug AS category_slug, c.name AS category_name
+async function getPopularItems(limit = 8) {
+  return (await db.all(`SELECT i.*, c.slug AS category_slug, c.name AS category_name
     FROM menu_items i JOIN categories c ON c.id = i.category_id
     WHERE i.is_archived = 0 AND i.is_popular = 1 AND c.is_active = 1
-    ORDER BY i.is_available DESC, i.sort_order LIMIT ?`).all(limit).map(decorateItem);
+    ORDER BY i.is_available DESC, i.sort_order LIMIT ?`, limit)).map(decorateItem);
 }
 
 function formatDate(iso) {
@@ -106,16 +106,16 @@ function decorateOffer(o) {
 }
 
 /** Offers that are switched on and within their validity dates today. */
-function getCurrentOffers() {
+async function getCurrentOffers() {
   const today = cafeNow().date;
-  return db.prepare(`SELECT * FROM offers WHERE is_active = 1
+  return (await db.all(`SELECT * FROM offers WHERE is_active = 1
       AND (valid_from IS NULL OR valid_from <= ?)
       AND (valid_until IS NULL OR valid_until >= ?)
-    ORDER BY sort_order, id`).all(today, today).map(decorateOffer);
+    ORDER BY sort_order, id`, today, today)).map(decorateOffer);
 }
 
-function getActiveBanners() {
-  return db.prepare('SELECT * FROM banners WHERE is_active = 1 ORDER BY sort_order, id').all();
+async function getActiveBanners() {
+  return db.all('SELECT * FROM banners WHERE is_active = 1 ORDER BY sort_order, id');
 }
 
 module.exports = {

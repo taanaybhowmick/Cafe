@@ -8,7 +8,7 @@ A mobile-first digital menu website for customers, plus a simple owner dashboard
 
 ## Quick start
 
-Requirements: **Node.js 22.13 or newer** (it includes the built-in SQLite database, so there's no separate database server to install).
+Requirements: **Node.js 24** (it includes the built-in SQLite database, so there's no separate database server to install locally).
 
 ```bash
 npm install
@@ -68,18 +68,20 @@ Every change shows up on the website immediately.
 
 ```
 server.js              App setup, security headers, routes
-src/db.js              SQLite schema (tables for future features can be added here)
+src/db.js              Database schema + driver: local SQLite file or Turso (add future tables here)
 src/seed.js            Sample menu, offers, banners and placeholder contact details
 src/data.js            Read helpers (menu, offers, hours, "open now")
 src/auth.js            Password hashing, sessions, login rate limiting
 src/validate.js        Input validation helpers
-src/images.js          Upload handling and image optimisation (sharp)
+src/images.js          Upload handling, image optimisation (sharp), local or Vercel Blob storage
 src/routes/public.js   Customer pages
 src/routes/admin.js    Owner login, dashboard and JSON API
 views/                 EJS templates (customer pages + admin)
 public/                CSS, JS, logo
-uploads/               Uploaded images
-data/                  SQLite database file
+uploads/               Uploaded images (Vercel Blob is used on Vercel)
+data/                  Local SQLite database file (Turso is used on Vercel)
+vercel.json            Vercel settings (static file caching)
+.env.example           List of all settings / environment variables
 scripts/smoke-test.js  End-to-end test of customer and owner journeys
 scripts/reset-db.js    Restore the sample data
 ```
@@ -93,14 +95,46 @@ node scripts/smoke-test.js     # with the server running: tests 56 customer/owne
 npm run reset-db               # delete the database; sample data is re-created on next start
 ```
 
+## Deploy to Vercel
+
+The app is ready for Vercel: `server.js` exports the Express app, and `public/` is served by Vercel's CDN. Vercel's servers don't keep files between requests, so the live site stores its **data in Turso** (a hosted SQLite database with a free plan) and **photos in Vercel Blob**.
+
+### 1. Create the database (Turso, about 2 minutes)
+1. Sign up at [turso.tech](https://turso.tech) and create a database (pick a location near India, e.g. Mumbai if offered).
+2. On the database page, copy the **Database URL** (starts with `libsql://`) and create an **auth token**.
+
+### 2. Import the project in Vercel
+1. Go to [vercel.com/new](https://vercel.com/new) and import the GitHub repository `taanaybhowmick/Cafe`.
+2. Vercel detects **Express** automatically. Leave the build settings as they are.
+3. Under **Environment Variables**, add:
+
+   | Name | Value |
+   |---|---|
+   | `ADMIN_EMAIL` | the email you'll log in with |
+   | `ADMIN_PASSWORD` | a long password (you can change it later in the dashboard) |
+   | `TURSO_DATABASE_URL` | the `libsql://…` URL from step 1 |
+   | `TURSO_AUTH_TOKEN` | the token from step 1 |
+
+4. Click **Deploy**. On the first visit, the tables and sample menu are created automatically.
+
+### 3. Turn on photo uploads (Vercel Blob)
+1. In your Vercel project, open **Storage → Create → Blob**, and connect it to the project. This adds `BLOB_READ_WRITE_TOKEN` automatically.
+2. **Redeploy** (Deployments → ⋯ → Redeploy) so the new setting takes effect.
+
+### Good to know
+- Until Turso and Blob are connected, the dashboard shows a yellow **"Setup needed"** bar. Without Turso the site still runs, but changes are lost when Vercel restarts it.
+- `ADMIN_EMAIL`/`ADMIN_PASSWORD` only create the *first* owner account. Changing them later does nothing; change the password from **Dashboard → Account** instead.
+- Large phone photos are shrunk in the browser before upload to stay within Vercel's 4.5 MB request limit.
+- Every push to the `main` branch on GitHub redeploys the site automatically.
+- See [`.env.example`](.env.example) for all settings.
+
 ## Backups
 
-Everything the owner manages lives in two folders: `data/` (the database) and `uploads/` (photos). Back these up regularly.
+Locally, everything the owner manages lives in `data/` (the database) and `uploads/` (photos). On Vercel, the data is in Turso (which has its own backups and point-in-time restore) and photos are in Vercel Blob.
 
-## Going live (later)
+## Other hosting
 
-- Host on any Node.js-capable server or VPS, behind HTTPS (e.g. Nginx + Let's Encrypt, or a platform like Render/Railway with a persistent disk for `data/` and `uploads/`).
-- Set `TRUST_PROXY=1` in `.env` when behind an HTTPS proxy, so secure cookies and HTTPS upgrades are enabled.
+- Any Node.js server or VPS works too, behind HTTPS (e.g. Nginx + Let's Encrypt). Set `TRUST_PROXY=1` in `.env` there so secure cookies are enabled.
 - Replace the sample photos (currently loaded from Unsplash) with your own by uploading them in the dashboard.
 
 ## Notes on sample content

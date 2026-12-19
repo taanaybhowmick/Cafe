@@ -6,7 +6,8 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const MAX_UPLOAD = 8 * 1024 * 1024;
+  const MAX_UPLOAD = 25 * 1024 * 1024; // before in-browser shrinking
+  const SHRINK_ABOVE = 1.5 * 1024 * 1024; // photos bigger than this are resized before upload
 
   let D = null; // dashboard data from /bootstrap
 
@@ -127,7 +128,7 @@
   const field = (label, html, hint = '') =>
     `<label class="field"><span>${label}</span>${html}${hint ? `<small>${hint}</small>` : ''}</label>`;
 
-  function imagePicker(current, hint = 'JPG, PNG or WebP, up to 8 MB. We resize and optimise it automatically.') {
+  function imagePicker(current, hint = 'JPG, PNG or WebP. Large photos are resized and optimised automatically.') {
     return `
       <div class="field">
         <span>Image</span>
@@ -157,7 +158,7 @@
       if (!f) return;
       if (f.size > MAX_UPLOAD) {
         file.value = '';
-        toast('That image is larger than 8 MB. Please choose a smaller one.', 'error');
+        toast('That image is larger than 25 MB. Please choose a smaller one.', 'error');
         return;
       }
       preview.innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`;
@@ -172,13 +173,31 @@
     });
   }
 
-  function imageFormData(form) {
+  /** Shrinks big photos in the browser (max 2000 px) so uploads are fast and fit hosting limits. */
+  async function shrinkImage(file) {
+    if (file.size <= SHRINK_ABOVE || !/^image\/(jpeg|png|webp)$/.test(file.type) || !window.createImageBitmap) return file;
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bmp.width * scale);
+      canvas.height = Math.round(bmp.height * scale);
+      canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
+      return blob && blob.size < file.size ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+    } catch {
+      return file; // e.g. HEIC on browsers that cannot decode it – the server will handle it
+    }
+  }
+
+  async function imageFormData(form) {
     const fd = new FormData(form);
     const link = (fd.get('image_link') || '').trim();
     if (link) fd.set('image_url', link);
     fd.delete('image_link');
     const f = fd.get('image');
     if (!(f instanceof File) || !f.size) fd.delete('image');
+    else fd.set('image', await shrinkImage(f));
     return fd;
   }
 
@@ -360,8 +379,8 @@
         ${field('Display order', `<input name="sort_order" type="number" min="0" max="9999" value="${esc(i.sort_order)}">`, 'Lower numbers appear first within the category.')}
       `,
       onOpen(form) { wireImagePicker(form); charCounter(form); },
-      onSubmit(form) {
-        const fd = imageFormData(form);
+      async onSubmit(form) {
+        const fd = await imageFormData(form);
         return isNew ? api('POST', '/admin/api/items', fd) : api('PUT', `/admin/api/items/${i.id}`, fd);
       },
     });
@@ -453,8 +472,8 @@
         ${imagePicker(o.image_url)}
         ${field('Display order', `<input name="sort_order" type="number" min="0" max="9999" value="${esc(o.sort_order)}">`)}`,
       onOpen(form) { wireImagePicker(form); charCounter(form); },
-      onSubmit(form) {
-        const fd = imageFormData(form);
+      async onSubmit(form) {
+        const fd = await imageFormData(form);
         return isNew ? api('POST', '/admin/api/offers', fd) : api('PUT', `/admin/api/offers/${o.id}`, fd);
       },
     });
@@ -505,8 +524,8 @@
         ${imagePicker(b.image_url, 'Wide photos work best (at least 1600 px wide).')}
         ${field('Display order', `<input name="sort_order" type="number" min="0" max="9999" value="${esc(b.sort_order)}">`, 'The active banner with the lowest number becomes the main hero.')}`,
       onOpen(form) { wireImagePicker(form); charCounter(form); },
-      onSubmit(form) {
-        const fd = imageFormData(form);
+      async onSubmit(form) {
+        const fd = await imageFormData(form);
         return isNew ? api('POST', '/admin/api/banners', fd) : api('PUT', `/admin/api/banners/${b.id}`, fd);
       },
     });

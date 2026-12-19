@@ -6,19 +6,26 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="csrf-token" content="<%= csrf %>">
   <title>Dashboard | <%= settings.cafe_name %></title>
-  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/static/css/admin.css?v=<%= v %>">
+  <link rel="stylesheet" href="/css/admin.css?v=<%= v %>">
 </head>
 <body class="dash">
   <header class="topbar">
-    <a class="topbar-brand" href="/admin"><img src="/static/img/logo.svg" alt="" width="32" height="32"><span><%= settings.cafe_name %></span><em>Owner</em></a>
+    <a class="topbar-brand" href="/admin"><img src="/img/logo.svg" alt="" width="32" height="32"><span><%= settings.cafe_name %></span><em>Owner</em></a>
     <div class="topbar-actions">
       <a class="btn btn-light btn-sm" href="/" target="_blank" rel="noopener">View website ↗</a>
       <form method="post" action="/admin/logout"><button class="btn btn-light btn-sm" type="submit">Log out</button></form>
     </div>
   </header>
 
+  <% if (storage.temporaryDatabase || storage.uploadsDisabled) { %>
+  <div class="setup-warning" role="alert">
+    <strong>Setup needed:</strong>
+    <% if (storage.temporaryDatabase) { %> No permanent database is connected, so changes you make here will be lost when the site restarts. Connect Turso (see README).<% } %>
+    <% if (storage.uploadsDisabled) { %> Photo uploads are off until a Vercel Blob store is connected.<% } %>
+  </div>
+  <% } %>
   <div class="layout">
     <nav class="sidenav" aria-label="Dashboard sections">
       <a href="#items" data-tab="items">🍽️ <span>Menu Items</span></a>
@@ -156,6 +163,6 @@
   </dialog>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
-  <script src="/static/js/admin.js?v=<%= v %>" defer></script>
+  <script src="/js/admin.js?v=<%= v %>" defer></script>
 </body>
 </html>

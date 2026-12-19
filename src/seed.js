@@ -64,34 +64,38 @@ function isoDate(offsetDays) {
   return d.toISOString().slice(0, 10);
 }
 
-module.exports = function seed(db) {
-  const insCat = db.prepare('INSERT INTO categories (name, slug, sort_order) VALUES (?, ?, ?)');
+/** Returns the [sql, args] statements that insert all sample data. */
+module.exports = function seedStatements() {
+  const S = [];
+  const stmt = (sql) => ({ run: (...args) => S.push([sql, args]) });
+  const insCat = stmt('INSERT INTO categories (id, name, slug, sort_order) VALUES (?, ?, ?, ?)');
   const catIds = {};
   CATEGORIES.forEach((name, i) => {
     const slug = name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    catIds[name] = Number(insCat.run(name, slug, i + 1).lastInsertRowid);
+    catIds[name] = i + 1;
+    insCat.run(i + 1, name, slug, i + 1);
   });
 
-  const insItem = db.prepare(`INSERT INTO menu_items
+  const insItem = stmt(`INSERT INTO menu_items
     (category_id, name, description, price_paise, image_url, is_veg, is_popular, is_available, sort_order)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   ITEMS.forEach(([cat, name, desc, price, veg, popular, avail, imageId], i) => {
     insItem.run(catIds[cat], name, desc, price * 100, img(imageId), veg, popular, avail, i + 1);
   });
 
-  const insOffer = db.prepare(`INSERT INTO offers
+  const insOffer = stmt(`INSERT INTO offers
     (title, description, discount_label, image_url, valid_from, valid_until, sort_order)
     VALUES (?, ?, ?, ?, ?, ?, ?)`);
   insOffer.run('Breakfast Combo', 'Any breakfast plate + any hot coffee. Served 8 AM – 11 AM every day.', '₹349 Combo', img('1533089860892-a7c6f0a88666'), isoDate(0), isoDate(60), 1);
   insOffer.run('Happy Hours', 'Flat 20% off on all cold coffees and smoothies between 3 PM and 6 PM on weekdays.', '20% OFF', img('1461023058943-07fcbe16d735'), isoDate(0), isoDate(30), 2);
   insOffer.run('Burger + Fries Meal', 'Any burger with peri peri fries and a fresh lime soda.', 'Save ₹80', img('1550547660-d9450f859349'), isoDate(0), isoDate(45), 3);
 
-  const insBanner = db.prepare(`INSERT INTO banners
+  const insBanner = stmt(`INSERT INTO banners
     (title, subtitle, image_url, button_text, button_link, sort_order) VALUES (?, ?, ?, ?, ?, ?)`);
   insBanner.run('Good Coffee. Good Food. Good Mood.', 'Freshly brewed coffee, hearty meals and warm bakes – made with love, every single day.', img('1501339847302-ac426a4a7cbb', 1600), 'View Menu', '/menu', 1);
   insBanner.run('New: Hazelnut Cold Coffee', 'Our creamiest cold coffee yet. Try it this week!', img('1554118811-1e0d58224f24', 1600), 'See Coffee Menu', '/menu?category=coffee', 2);
 
-  const insSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)');
+  const insSetting = stmt('INSERT INTO settings (key, value) VALUES (?, ?)');
   const settings = {
     cafe_name: 'The Daily Brew',
     tagline: 'Good Coffee. Good Food. Good Mood.',
@@ -109,8 +113,9 @@ module.exports = function seed(db) {
   };
   for (const [k, v] of Object.entries(settings)) insSetting.run(k, v);
 
-  const insHours = db.prepare('INSERT INTO opening_hours (day, open_time, close_time, is_closed) VALUES (?, ?, ?, 0)');
+  const insHours = stmt('INSERT INTO opening_hours (day, open_time, close_time, is_closed) VALUES (?, ?, ?, 0)');
   for (let d = 0; d < 7; d++) {
     insHours.run(d, d >= 5 ? '08:00' : '07:30', d >= 5 ? '23:00' : '22:00');
   }
+  return S;
 };
